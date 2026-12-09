@@ -3,7 +3,6 @@
 from typing import Optional, Tuple
 
 import numpy as np
-from core.audio_visual_encoder.config import TransformerConfig as PEAVTransformerConfig
 from transformers import ModernBertConfig
 
 
@@ -237,12 +236,18 @@ class SAMAudioJudgeConfig:
     def __init__(
         self,
         audio_codec: DACVAEConfig = None,
-        transformer: PEAVTransformerConfig = None,
+        transformer: Optional[dict] = None,
         text_model: ModernBertConfig = None,
-        finetune_transformer: PEAVTransformerConfig = None,
+        finetune_transformer: Optional[dict] = None,
         nth_text_layer: int = 22,
         bottleneck_dim: int = 256,
     ):
+        # Imported here, not at module load: the text-only model must load without
+        # the vision stack (perception-models), which needs CUDA-only packages.
+        from core.audio_visual_encoder.config import (
+            TransformerConfig as PEAVTransformerConfig,
+        )
+
         self.audio_codec = DACVAEConfig(**(audio_codec or {}))
         self.transformer = PEAVTransformerConfig(**(transformer or {}))
         self.text_model = ModernBertConfig(**(text_model or {}))

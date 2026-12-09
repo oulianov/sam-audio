@@ -13,7 +13,7 @@ authors = [
 
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "dacvae@git+https://github.com/facebookresearch/dacvae.git",
     "audiobox_aesthetics",
@@ -31,6 +31,15 @@ dependencies = [
     "torchvision",
     "transformers>=4.54.0",
     "descript-audiotools@git+https://github.com/descriptinc/audiotools",
+]
+
+[tool.uv]
+# perception-models asks for decord (video decoding) and xformers (CUDA attention),
+# which have no macOS builds. The text-only model uses neither, so they are only
+# installed on Linux.
+override-dependencies = [
+    "decord ; sys_platform == 'linux'",
+    "xformers ; sys_platform == 'linux'",
 ]
 
 [tool.setuptools.packages.find]

@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 import torch
-from core.audio_visual_encoder import PEAudioFrame, PEAudioFrameTransform
 from torchdiffeq import odeint
 
 from sam_audio.model.align import AlignModalities
@@ -100,6 +99,10 @@ class SAMAudio(BaseModel):
         self.visual_ranker = create_ranker(cfg.visual_ranker)
         self.text_ranker = create_ranker(cfg.text_ranker)
         if cfg.span_predictor is not None:
+            # Imported here, not at module load: the text-only models must load
+            # without the vision stack (perception-models).
+            from core.audio_visual_encoder import PEAudioFrame, PEAudioFrameTransform
+
             self.span_predictor = PEAudioFrame.from_config(
                 cfg.span_predictor, pretrained=True
             )
@@ -587,6 +590,8 @@ class SamAudioModelTextOnlyOptimized(SamAudioModelTextOnly):
                 "min=nan max=nan peak=nan mean=nan rms=nan"
             )
 
+        # MPS has no float64; float32 still holds these counts and statistics.
+        stats_dtype = torch.float32 if audio.device.type == "mps" else torch.float64
         finite_mask = torch.isfinite(audio)
         finite_audio = torch.where(finite_mask, audio, 0.0)
         finite_count = finite_mask.sum()
@@ -604,17 +609,17 @@ class SamAudioModelTextOnlyOptimized(SamAudioModelTextOnly):
         ).max()
         summary_values = torch.stack(
             (
-                finite_count.to(dtype=torch.float64),
-                zero_count.to(dtype=torch.float64),
-                torch.isnan(audio).sum().to(dtype=torch.float64),
-                torch.isposinf(audio).sum().to(dtype=torch.float64),
-                torch.isneginf(audio).sum().to(dtype=torch.float64),
-                minimum.to(dtype=torch.float64),
-                maximum.to(dtype=torch.float64),
-                (finite_audio.sum() / divisor).to(dtype=torch.float64),
+                finite_count.to(dtype=stats_dtype),
+                zero_count.to(dtype=stats_dtype),
+                torch.isnan(audio).sum().to(dtype=stats_dtype),
+                torch.isposinf(audio).sum().to(dtype=stats_dtype),
+                torch.isneginf(audio).sum().to(dtype=stats_dtype),
+                minimum.to(dtype=stats_dtype),
+                maximum.to(dtype=stats_dtype),
+                (finite_audio.sum() / divisor).to(dtype=stats_dtype),
                 (finite_audio.square().sum() / divisor)
                 .sqrt()
-                .to(dtype=torch.float64),
+                .to(dtype=stats_dtype),
             )
         ).cpu()
         (

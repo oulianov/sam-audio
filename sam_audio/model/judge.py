@@ -4,8 +4,6 @@ from dataclasses import dataclass
 from typing import Optional
 
 import torch
-from core.audio_visual_encoder.transformer import BaseModelOutputWithPooling
-from core.audio_visual_encoder.transformer import Transformer as PEAVTransformer
 from transformers import AutoModel
 
 from .base import BaseModel
@@ -28,8 +26,8 @@ class SAMAudioJudgeOutput:
     recall: Optional[torch.Tensor] = None
     precision: Optional[torch.Tensor] = None
     faithfulness: Optional[torch.Tensor] = None
-    text_model_output: BaseModelOutputWithPooling = None
-    audio_model_output: BaseModelOutputWithPooling = None
+    text_model_output: Optional["BaseModelOutputWithPooling"] = None  # noqa: F821
+    audio_model_output: Optional["BaseModelOutputWithPooling"] = None  # noqa: F821
 
 
 class SAMAudioJudgeModel(BaseModel):
@@ -43,6 +41,10 @@ class SAMAudioJudgeModel(BaseModel):
             config.audio_codec.codebook_dim, config.transformer.hidden_size
         )
         self.audio_codec = DACVAEEncoder(config.audio_codec)
+        # Imported here, not at module load: importing sam_audio must not need
+        # the vision stack (perception-models).
+        from core.audio_visual_encoder.transformer import Transformer as PEAVTransformer
+
         self.transformer = PEAVTransformer(config.transformer)
         self.finetune_transformer = PEAVTransformer(config.finetune_transformer)
         self.text_model = AutoModel.from_config(config.text_model)
@@ -82,6 +84,8 @@ class SAMAudioJudgeModel(BaseModel):
             text_model_output = output.last_hidden_state
         else:
             text_model_output = output.hidden_states[nth_layer]
+
+        from core.audio_visual_encoder.transformer import BaseModelOutputWithPooling
 
         return BaseModelOutputWithPooling(
             last_hidden_state=text_model_output, pooler_output=text_model_output[:, 0]
