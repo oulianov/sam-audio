@@ -63,7 +63,9 @@ class DACVAEEncoder(Encoder):
         self.quantizer = model.quantizer
 
     def forward(self, waveform: torch.Tensor) -> torch.Tensor:
-        with torch.no_grad(), torch.backends.cudnn.flags(enabled=False):
+        # cuDNN with TF32 off, so the math stays FP32: its latents match those of PyTorch's own convolutions
+        # to about 113 dB SNR (facebookresearch/sam-audio#108).
+        with torch.no_grad(), torch.backends.cudnn.flags(enabled=True, allow_tf32=False):
             z = self.encoder(self._pad(waveform))
             mean, _ = self.quantizer.in_proj(z).chunk(2, dim=1)
             encoded_frames = mean
@@ -84,7 +86,9 @@ class DACVAE(DACVAEEncoder, Codec):
         self.decoder = model.decoder
 
     def decode(self, encoded_frames: torch.Tensor) -> torch.Tensor:
-        with torch.backends.cudnn.flags(enabled=False):
+        # As in encoding. The decoder's watermark LSTM runs at 150 steps a second, and cuDNN refuses
+        # sequences of 65,536 steps or more: audio over about 7 minutes can't be decoded in one pass.
+        with torch.backends.cudnn.flags(enabled=True, allow_tf32=False):
             emb = self.quantizer.out_proj(encoded_frames)
             return self.decoder(emb)
 
